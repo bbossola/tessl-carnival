@@ -242,6 +242,14 @@ export function addParticles(
   if (particles.length > MAX_PARTICLES) particles.splice(0, particles.length - MAX_PARTICLES);
 }
 
+/** Where a balloon aimed at (x, y) can land: on the canvas, and above the thrower. */
+export function clampAim(x: number, y: number): { x: number; y: number } {
+  return {
+    x: Math.max(0, Math.min(x, WIDTH)),
+    y: Math.max(0, Math.min(y, THROWER.y - 1)),
+  };
+}
+
 /** Throws one balloon of paint at the aim point. Returns false if nothing was thrown. */
 export function throwBalloon(
   state: PaintSplashState,
@@ -250,11 +258,12 @@ export function throwBalloon(
   color: string = randomPaint(),
 ): boolean {
   if (state.phase !== 'playing' || state.balloonsLeft === 0) return false;
+  const to = clampAim(aimX, aimY);
   state.balloons.push({
     fromX: THROWER.x,
     fromY: THROWER.y,
-    toX: Math.max(0, Math.min(aimX, WIDTH)),
-    toY: Math.max(0, Math.min(aimY, THROWER.y - 1)),
+    toX: to.x,
+    toY: to.y,
     color,
     age: 0,
   });
@@ -317,15 +326,21 @@ export function step(
   dt: number,
   random: () => number = Math.random,
 ): void {
-  for (const target of state.targets) moveTarget(target, dt);
-
-  const flying: Balloon[] = [];
-  for (const balloon of state.balloons) {
-    balloon.age += dt;
-    if (balloon.age < FLIGHT_TIME) flying.push(balloon);
-    else burst(state, balloon, random);
+  for (const balloon of state.balloons) balloon.age += dt;
+  // Burst each balloon at the moment it lands, earliest first, with the
+  // targets where they were then, not where they are at the end of the frame.
+  const landing = state.balloons
+    .filter((balloon) => balloon.age >= FLIGHT_TIME)
+    .sort((a, b) => b.age - a.age);
+  state.balloons = state.balloons.filter((balloon) => balloon.age < FLIGHT_TIME);
+  let moved = 0;
+  for (const balloon of landing) {
+    const landedAt = Math.max(dt - (balloon.age - FLIGHT_TIME), moved);
+    for (const target of state.targets) moveTarget(target, landedAt - moved);
+    moved = landedAt;
+    burst(state, balloon, random);
   }
-  state.balloons = flying;
+  for (const target of state.targets) moveTarget(target, dt - moved);
 
   for (const particle of state.particles) {
     particle.age += dt;
@@ -556,9 +571,14 @@ export const paintSplash: CarnivalGame = {
         y: ((event.clientY - rect.top) / rect.height) * HEIGHT,
       };
     };
-    const onMove = (event: PointerEvent) => Object.assign(aim, toCanvas(event));
+    // The crosshair shows where the balloon will really land.
+    const aimAt = (event: PointerEvent) => {
+      const { x, y } = toCanvas(event);
+      Object.assign(aim, clampAim(x, y));
+    };
+    const onMove = aimAt;
     const onDown = (event: PointerEvent) => {
-      Object.assign(aim, toCanvas(event));
+      aimAt(event);
       if (state.phase === 'over') {
         state = createState();
         scoreRecorded = false;

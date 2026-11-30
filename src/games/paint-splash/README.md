@@ -40,7 +40,7 @@ when the round ends.
 
 ## Files
 
-- `game.ts`: the game logic (`createState`, `throwBalloon`, `step`, `burst`,
+- `game.ts`: the game logic (`createState`, `throwBalloon`, `clampAim`, `step`, `burst`,
   `balloonPosition`, `scoreForHit`, `createSplat`, `addParticles`) and the
   `paintSplash` entry, the default export the midway finds.
 - `game.test.ts`: tests for the game logic.

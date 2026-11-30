@@ -11,6 +11,7 @@ import {
   balloonPosition,
   basePoints,
   burst,
+  clampAim,
   createSplat,
   createState,
   randomPaint,
@@ -81,6 +82,28 @@ describe('paint splash', () => {
     const end = balloonPosition(balloon);
     expect(end.x).toBeCloseTo(200);
     expect(end.y).toBeCloseTo(100);
+  });
+
+  it('lands the balloon where the crosshair shows, above the thrower', () => {
+    const state = createState();
+    throwBalloon(state, 400, THROWER.y + 20);
+    const aim = clampAim(400, THROWER.y + 20);
+    expect(aim.y).toBeLessThan(THROWER.y);
+    expect(state.balloons[0]).toMatchObject({ toX: aim.x, toY: aim.y });
+    expect(clampAim(-10, -10)).toEqual({ x: 0, y: 0 });
+  });
+
+  it('scores a landing against where the targets were when it landed', () => {
+    // The top rail's first target is at x=290 when a balloon thrown now lands,
+    // but has slid out of reach by the end of a frame that runs past landing.
+    const state = createState();
+    const top = state.targets[0];
+    const landingX = top.x + top.speed * FLIGHT_TIME;
+    throwBalloon(state, landingX - 18, top.y);
+    step(state, FLIGHT_TIME - 0.01, fixed);
+    step(state, 0.05, fixed);
+    expect(state.streak).toBe(1);
+    expect(state.score).toBe(basePoints(top));
   });
 
   it('scores more near the centre of a target', () => {
