@@ -3,12 +3,15 @@ import bannerUrl from './aidevcon-banner.png';
 import { palette } from './palette';
 import {
   CART_KINDS,
+  paintSplats,
+  seededRandom,
   toScreen,
   type BoothSlot,
   type MidwayMap,
   type Point,
   type Prop,
   type Rect,
+  type Splat,
   type Walker,
 } from './world';
 
@@ -224,6 +227,59 @@ function signBoard(
   ctx.restore();
 }
 
+// ── Paint ─────────────────────────────────────────────────────────────────
+
+/** A splat of paint lying on the ground: a blob, smaller blobs round it and a few droplets. */
+function splat(ctx: Ctx, s: Splat) {
+  const random = seededRandom(s.shape);
+  const color = palette.paints[s.paint];
+  const [cx, cy] = at(s.x, s.y);
+  const rx = s.size * ISO_RX;
+  const ry = s.size * ISO_RY;
+  oval(ctx, cx, cy, rx, ry, color);
+  const blobs = 5 + Math.floor(random() * 4);
+  for (let i = 0; i < blobs; i++) {
+    const a = (i / blobs) * Math.PI * 2 + random() * 0.6;
+    const d = 0.7 + random() * 0.35;
+    const r = 0.3 + random() * 0.25;
+    oval(ctx, cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, rx * r, ry * r, color);
+  }
+  for (let i = 0; i < 4; i++) {
+    const a = random() * Math.PI * 2;
+    const d = 1.3 + random() * 0.8;
+    const r = 0.08 + random() * 0.08;
+    oval(ctx, cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, rx * r, ry * r, color);
+  }
+}
+
+/**
+ * Paint drips running down from a sign's bottom edge, in plane-local
+ * coordinates, plus a splat on one corner. `seed` keeps them in place.
+ */
+function drips(ctx: Ctx, width: number, height: number, seed: number) {
+  const random = seededRandom(seed);
+  const bottom = height / 2 + 1;
+  for (let i = 0; i < 3; i++) {
+    ctx.fillStyle = palette.paints[Math.floor(random() * palette.paints.length)];
+    const x = (random() - 0.5) * (width - 10);
+    const w = 1.4 + random() * 1.2;
+    const h = 3 + random() * 6;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, bottom - 2, w, h, w / 2);
+    ctx.arc(x, bottom - 2 + h, w * 0.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = palette.paints[Math.floor(random() * palette.paints.length)];
+  const corner = random() < 0.5 ? -1 : 1;
+  const cx = corner * (width / 2 - 1);
+  const cy = -height / 2 + 1;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+  ctx.arc(cx - corner * 4, cy + 1, 1.6, 0, Math.PI * 2);
+  ctx.arc(cx + corner * 1, cy + 4, 1.4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 // ── Ground ────────────────────────────────────────────────────────────────
 
 /** The world-pixel height of the horizon; the field runs off to it. */
@@ -310,6 +366,9 @@ export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
     }
   }
   ctx.stroke();
+
+  // Paint splats on the paths and the grass, drawn once here so they stay put.
+  for (const s of paintSplats(map, palette.paints.length)) splat(ctx, s);
 
   // Trees out in the field behind the midway.
   for (let i = 0; i < map.width; i += 2) tree(ctx, i + 0.5 + hash(i, 1) * 0.6, -1.4 - hash(i, 2));
@@ -1532,6 +1591,7 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
         : { board: palette.metal, edge: palette.closedShade, text: palette.closedShade },
       glow,
     );
+    drips(ctx, 60, 16, slot.index + 1);
     if (open) {
       for (let i = 0; i < 8; i++) {
         ctx.fillStyle = Math.sin(t * 5 + i * 1.3) > -0.2 ? palette.gold : palette.goldShade;
@@ -1672,6 +1732,7 @@ export function drawArch(ctx: Ctx, map: MidwayMap, t: number) {
       edge: palette.woodDark,
       text: palette.gold,
     });
+    drips(ctx, 92, 20, 7);
     for (let i = 0; i < 14; i++) {
       ctx.fillStyle = Math.sin(t * 5 - i * 0.8) > 0 ? palette.cream : palette.goldShade;
       ctx.beginPath();

@@ -92,6 +92,38 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+export interface Splat {
+  /** The splat's centre, in tiles. */
+  x: number;
+  y: number;
+  /** Its radius, in tiles. */
+  size: number;
+  /** Which paint it is, an index into the paint colours. */
+  paint: number;
+  /** A seed for its shape, so its blobs and droplets stay put too. */
+  shape: number;
+}
+
+/**
+ * Paint splats on the paths and the grass inside the hedge, in fixed places
+ * from `seed`: the same map and seed always give the same splats.
+ */
+export function paintSplats(map: MidwayMap, paints: number, seed = 1): Splat[] {
+  const random = seededRandom(seed);
+  const count = Math.round((map.width * map.height) / 9);
+  const splats: Splat[] = [];
+  for (let i = 0; i < count; i++) {
+    splats.push({
+      x: 1.5 + random() * (map.width - 3),
+      y: 1.5 + random() * (map.height - 3),
+      size: 0.18 + random() * 0.22,
+      paint: Math.floor(random() * paints),
+      shape: Math.floor(random() * 2 ** 31),
+    });
+  }
+  return splats;
+}
+
 /**
  * Lays out the midway for a list of games. Booths line both sides of the
  * avenue, two per row starting by the gate, and the avenue grows as games are

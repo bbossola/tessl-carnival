@@ -9,6 +9,7 @@ import {
   inputDirection,
   isBlocked,
   layoutMidway,
+  paintSplats,
   pathToBooth,
   seededRandom,
   toScreen,
@@ -179,5 +180,35 @@ describe('visitors', () => {
       expect(isBlocked(map, Math.floor(visitor.x), Math.floor(visitor.y))).toBe(false);
       expect(visitor.stride).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('paintSplats', () => {
+  it('puts the same splats in the same places every time', () => {
+    const map = layoutMidway(['water-cannon', 'ring-toss']);
+    expect(paintSplats(map, 4)).toEqual(paintSplats(map, 4));
+    expect(paintSplats(map, 4, 2)).not.toEqual(paintSplats(map, 4, 1));
+  });
+
+  it('keeps every splat inside the hedge and picks one of the paints', () => {
+    const map = layoutMidway(['water-cannon']);
+    const splats = paintSplats(map, 4);
+    expect(splats.length).toBeGreaterThan(0);
+    for (const s of splats) {
+      expect(s.x - s.size).toBeGreaterThan(1);
+      expect(s.x + s.size).toBeLessThan(map.width - 1);
+      expect(s.y - s.size).toBeGreaterThan(1);
+      expect(s.y + s.size).toBeLessThan(map.height - 1);
+      expect(s.paint).toBeGreaterThanOrEqual(0);
+      expect(s.paint).toBeLessThan(4);
+    }
+  });
+
+  it('splats both the paths and the grass', () => {
+    const map = layoutMidway(['water-cannon', 'ring-toss', 'hook-a-duck']);
+    const grounds = new Set(
+      paintSplats(map, 4).map((s) => map.ground[Math.floor(s.y) * map.width + Math.floor(s.x)]),
+    );
+    expect(grounds).toEqual(new Set(['grass', 'path']));
   });
 });
