@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CAKE_X,
   COMBO_SIZE,
+  COMBO_WINDOW,
   GOLDEN_CHANCE,
   GOLDEN_POINTS,
   HIT_RADIUS,
@@ -161,6 +162,18 @@ describe('squash-a-snail', () => {
     state.creatures = [creature({ x: 300 })];
     stomp(state, 300, LANES[1], half);
     expect(state.combo).toBe(1);
+  });
+
+  it('ends the combo, and its indicator, once the window has passed', () => {
+    const state = quietState();
+    for (let i = 0; i < COMBO_SIZE; i++) {
+      state.creatures = [creature()];
+      stomp(state, 300, LANES[1], half);
+      step(state, 0.2, half);
+    }
+    expect(state.combo).toBe(COMBO_SIZE);
+    step(state, COMBO_WINDOW, half);
+    expect(state.combo).toBe(0);
   });
 
   it('moves snails right and leaves a paint trail that stays', () => {

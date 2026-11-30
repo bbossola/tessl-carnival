@@ -436,6 +436,10 @@ export function step(state: SquashASnailState, dt: number, random: Random = Math
   if (state.phase !== 'playing') return;
 
   state.time += dt;
+  // A combo is over once the next squash could no longer join it.
+  if (state.lastSquashAt !== null && state.time - state.lastSquashAt > COMBO_WINDOW) {
+    state.combo = 0;
+  }
   state.nextSpawn -= dt;
   while (state.nextSpawn <= 0) {
     spawnCreature(state, random);
