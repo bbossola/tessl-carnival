@@ -7,7 +7,69 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background: var(--color-background);
+  /* A tiled pattern of paint splats over the page. */
+  background:
+    radial-gradient(
+        circle at 12% 18%,
+        color-mix(in srgb, var(--color-paintPink) 35%, transparent) 0 22px,
+        transparent 23px
+      )
+      0 0 / 360px 300px,
+    radial-gradient(
+        circle at 20% 28%,
+        color-mix(in srgb, var(--color-paintPink) 35%, transparent) 0 9px,
+        transparent 10px
+      )
+      0 0 / 360px 300px,
+    radial-gradient(
+        circle at 6% 10%,
+        color-mix(in srgb, var(--color-paintPink) 35%, transparent) 0 6px,
+        transparent 7px
+      )
+      0 0 / 360px 300px,
+    radial-gradient(
+        circle at 64% 62%,
+        color-mix(in srgb, var(--color-paintGreen) 30%, transparent) 0 28px,
+        transparent 29px
+      )
+      0 0 / 360px 300px,
+    radial-gradient(
+        circle at 74% 72%,
+        color-mix(in srgb, var(--color-paintGreen) 30%, transparent) 0 11px,
+        transparent 12px
+      )
+      0 0 / 360px 300px,
+    radial-gradient(
+        circle at 55% 54%,
+        color-mix(in srgb, var(--color-paintGreen) 30%, transparent) 0 7px,
+        transparent 8px
+      )
+      0 0 / 360px 300px,
+    radial-gradient(
+        circle at 86% 20%,
+        color-mix(in srgb, var(--color-paintBlue) 35%, transparent) 0 16px,
+        transparent 17px
+      )
+      0 0 / 360px 300px,
+    radial-gradient(
+        circle at 92% 30%,
+        color-mix(in srgb, var(--color-paintBlue) 35%, transparent) 0 6px,
+        transparent 7px
+      )
+      0 0 / 360px 300px,
+    radial-gradient(
+        circle at 28% 84%,
+        color-mix(in srgb, var(--color-paintOrange) 35%, transparent) 0 18px,
+        transparent 19px
+      )
+      0 0 / 360px 300px,
+    radial-gradient(
+        circle at 36% 92%,
+        color-mix(in srgb, var(--color-paintOrange) 35%, transparent) 0 6px,
+        transparent 7px
+      )
+      0 0 / 360px 300px,
+    var(--color-background);
   color: var(--color-text);
   font-family: var(--font-family);
 }
@@ -52,6 +114,7 @@ a {
 }
 
 .brand {
+  position: relative;
   display: inline-block;
   padding: 6px 18px;
   border-radius: var(--radius);
@@ -60,6 +123,34 @@ a {
   font-size: 28px;
   font-weight: bold;
   text-decoration: none;
+}
+
+/* Paint dripping off the bottom of the title, each drip ending in a drop. */
+.brand::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 4px);
+  left: 8%;
+  width: 84%;
+  height: 26px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle, var(--color-paintPink) 0 4px, transparent 5px) 0% 16px / 10px 10px
+      no-repeat,
+    linear-gradient(var(--color-paintPink), var(--color-paintPink)) 3px 0 / 5px 20px no-repeat,
+    radial-gradient(circle, var(--color-paintGreen) 0 3px, transparent 4px) 30% 8px / 8px 8px
+      no-repeat,
+    linear-gradient(var(--color-paintGreen), var(--color-paintGreen)) 30% 0 / 4px 11px no-repeat,
+    radial-gradient(circle, var(--color-paintBlue) 0 4px, transparent 5px) 55% 14px / 10px 10px
+      no-repeat,
+    linear-gradient(var(--color-paintBlue), var(--color-paintBlue)) 55% 0 / 5px 18px no-repeat,
+    radial-gradient(circle, var(--color-paintOrange) 0 3px, transparent 4px) 78% 10px / 8px 8px
+      no-repeat,
+    linear-gradient(var(--color-paintOrange), var(--color-paintOrange)) 78% 0 / 4px 13px no-repeat,
+    radial-gradient(circle, var(--color-paintPink) 0 4px, transparent 5px) 100% 15px / 10px 10px
+      no-repeat,
+    linear-gradient(var(--color-paintPink), var(--color-paintPink)) calc(100% - 3px) 0 / 4px 19px
+      no-repeat;
 }
 
 main {
@@ -144,6 +235,66 @@ body[data-view='midway'] main {
     radial-gradient(circle at 95% 60%, var(--color-paintGreen) 0 2px, transparent 3px);
 }
 
+/* On the booth card, the splats are bigger, and drip down its edges. */
+.booth-card::before {
+  top: -22px;
+  right: -22px;
+  width: 84px;
+  height: 96px;
+  background:
+    radial-gradient(circle at 52% 26%, var(--color-paintPink) 0 20px, transparent 21px),
+    radial-gradient(circle at 18% 16%, var(--color-paintPink) 0 8px, transparent 9px),
+    radial-gradient(circle at 86% 40%, var(--color-paintPink) 0 9px, transparent 10px),
+    radial-gradient(circle at 20% 44%, var(--color-paintBlue) 0 6px, transparent 7px),
+    radial-gradient(circle at 94% 8%, var(--color-paintOrange) 0 5px, transparent 6px),
+    radial-gradient(circle, var(--color-paintPink) 0 4px, transparent 5px) 56.5px 85px / 10px 10px
+      no-repeat,
+    linear-gradient(var(--color-paintPink), var(--color-paintPink)) 59px 40px / 5px 50px no-repeat,
+    radial-gradient(circle, var(--color-paintPink) 0 3px, transparent 4px) 64px 72px / 8px 8px
+      no-repeat,
+    linear-gradient(var(--color-paintPink), var(--color-paintPink)) 66px 40px / 4px 36px no-repeat;
+}
+
+.booth-card::after {
+  bottom: -18px;
+  left: -20px;
+  width: 92px;
+  height: 84px;
+  background:
+    radial-gradient(circle at 40% 34%, var(--color-paintGreen) 0 20px, transparent 21px),
+    radial-gradient(circle at 78% 18%, var(--color-paintGreen) 0 9px, transparent 10px),
+    radial-gradient(circle at 10% 18%, var(--color-paintOrange) 0 7px, transparent 8px),
+    radial-gradient(circle at 74% 52%, var(--color-paintBlue) 0 5px, transparent 6px),
+    radial-gradient(circle at 96% 36%, var(--color-paintGreen) 0 4px, transparent 5px),
+    radial-gradient(circle, var(--color-paintGreen) 0 4px, transparent 5px) 26px 72px / 10px 10px
+      no-repeat,
+    linear-gradient(var(--color-paintGreen), var(--color-paintGreen)) 28.5px 30px / 5px 46px
+      no-repeat,
+    radial-gradient(circle, var(--color-paintGreen) 0 3px, transparent 4px) 42px 62px / 8px 8px
+      no-repeat,
+    linear-gradient(var(--color-paintGreen), var(--color-paintGreen)) 44px 30px / 4px 36px no-repeat;
+}
+
+/* A splat and a short drip on the booth card's top edge. */
+.booth-card h2::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: 58%;
+  width: 40px;
+  height: 26px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 24%, var(--color-paintOrange) 0 8px, transparent 9px),
+    radial-gradient(circle at 16% 14%, var(--color-paintOrange) 0 4px, transparent 5px),
+    radial-gradient(circle at 86% 30%, var(--color-paintOrange) 0 3px, transparent 4px),
+    radial-gradient(circle, var(--color-paintOrange) 0 3px, transparent 4px) 16px 18px / 8px 8px
+      no-repeat,
+    linear-gradient(var(--color-paintOrange), var(--color-paintOrange)) 18px 6px / 4px 16px
+      no-repeat;
+}
+
+.booth-card.closed h2::before,
 .booth-card.closed::before,
 .booth-card.closed::after {
   opacity: 0.5;

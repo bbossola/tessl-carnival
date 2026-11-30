@@ -2,16 +2,26 @@ import { canvasFont, theme } from '../carnival';
 import bannerUrl from './aidevcon-banner.png';
 import { palette } from './palette';
 import {
+  BALLOON_FALL,
+  BALLOON_HANG,
+  BALLOON_SPLASH,
   CART_KINDS,
+  footprintOpacity,
+  paintBuckets,
   paintSplats,
+  paintStreaks,
   seededRandom,
   toScreen,
   type BoothSlot,
+  type Footprint,
   type MidwayMap,
+  type PaintBalloon,
+  type PaintBucket,
   type Point,
   type Prop,
   type Rect,
   type Splat,
+  type Streak,
   type Walker,
 } from './world';
 
@@ -141,8 +151,18 @@ function scallops(
   }
 }
 
-/** Little triangular flags hanging along a line of screen points. */
-function flags(ctx: Ctx, points: readonly Pt[], t: number, size = 5, phase = 0) {
+/**
+ * Little triangular flags hanging along a line of screen points. With
+ * `splattered`, paint has hit some of them, and drips off their tips.
+ */
+function flags(
+  ctx: Ctx,
+  points: readonly Pt[],
+  t: number,
+  size = 5,
+  phase = 0,
+  splattered = false,
+) {
   let n = 0;
   for (let i = 0; i < points.length - 1; i++) {
     const [x0, y0] = points[i];
@@ -154,6 +174,17 @@ function flags(ctx: Ctx, points: readonly Pt[], t: number, size = 5, phase = 0) 
     ctx.lineTo(x1, y1);
     ctx.lineTo((x0 + x1) / 2 + flutter, (y0 + y1) / 2 + size * 1.4);
     ctx.closePath();
+    ctx.fill();
+    if (!splattered || hash(i, phase, 9) > 0.5) continue;
+    const mx = (x0 + x1) / 2 + flutter * 0.5;
+    const my = (y0 + y1) / 2 + size * 0.5;
+    ctx.fillStyle = palette.paints[Math.floor(hash(i, phase, 10) * palette.paints.length)];
+    ctx.beginPath();
+    ctx.arc(mx, my, size * 0.4, 0, Math.PI * 2);
+    ctx.moveTo(mx + size * 0.5 + size * 0.15, my - size * 0.2);
+    ctx.arc(mx + size * 0.5, my - size * 0.2, size * 0.15, 0, Math.PI * 2);
+    ctx.moveTo(mx + flutter * 0.5 + size * 0.15, my + size * 1.5);
+    ctx.arc(mx + flutter * 0.5, my + size * 1.5, size * 0.15, 0, Math.PI * 2);
     ctx.fill();
   }
 }
@@ -229,55 +260,147 @@ function signBoard(
 
 // ── Paint ─────────────────────────────────────────────────────────────────
 
-/** A splat of paint lying on the ground: a blob, smaller blobs round it and a few droplets. */
-function splat(ctx: Ctx, s: Splat) {
+/**
+ * A splat of paint lying flat, `z` pixels off the ground: a blob, smaller
+ * blobs round it and a few droplets.
+ */
+function splat(ctx: Ctx, s: Splat, z = 0) {
   const random = seededRandom(s.shape);
   const color = palette.paints[s.paint];
-  const [cx, cy] = at(s.x, s.y);
+  const [cx, cy] = at(s.x, s.y, z);
   const rx = s.size * ISO_RX;
   const ry = s.size * ISO_RY;
-  oval(ctx, cx, cy, rx, ry, color);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+  const blob = (d: number, r: number, a: number) => {
+    const x = cx + Math.cos(a) * rx * d;
+    const y = cy + Math.sin(a) * ry * d;
+    ctx.moveTo(x + rx * r, y);
+    ctx.ellipse(x, y, rx * r, ry * r, 0, 0, Math.PI * 2);
+  };
   const blobs = 5 + Math.floor(random() * 4);
   for (let i = 0; i < blobs; i++) {
     const a = (i / blobs) * Math.PI * 2 + random() * 0.6;
-    const d = 0.7 + random() * 0.35;
-    const r = 0.3 + random() * 0.25;
-    oval(ctx, cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, rx * r, ry * r, color);
+    blob(0.7 + random() * 0.35, 0.3 + random() * 0.25, a);
   }
   for (let i = 0; i < 4; i++) {
     const a = random() * Math.PI * 2;
-    const d = 1.3 + random() * 0.8;
-    const r = 0.08 + random() * 0.08;
-    oval(ctx, cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, rx * r, ry * r, color);
+    blob(1.3 + random() * 0.8, 0.08 + random() * 0.08, a);
+  }
+  ctx.fill();
+}
+
+/**
+ * A splat of paint on an upright surface, in screen pixels: a blob of radius
+ * `r`, smaller blobs round it and a droplet or two.
+ */
+function wallSplat(ctx: Ctx, x: number, y: number, r: number, color: string, random: () => number) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  const blobs = 4 + Math.floor(random() * 3);
+  for (let i = 0; i < blobs; i++) {
+    const a = (i / blobs) * Math.PI * 2 + random() * 0.8;
+    const d = r * (0.75 + random() * 0.4);
+    const br = r * (0.3 + random() * 0.25);
+    ctx.moveTo(x + Math.cos(a) * d + br, y + Math.sin(a) * d);
+    ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, br, 0, Math.PI * 2);
+  }
+  for (let i = 0; i < 2; i++) {
+    const a = random() * Math.PI * 2;
+    const d = r * (1.5 + random() * 0.6);
+    const br = r * 0.15;
+    ctx.moveTo(x + Math.cos(a) * d + br, y + Math.sin(a) * d);
+    ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, br, 0, Math.PI * 2);
+  }
+  ctx.fill();
+}
+
+/** A drip of paint running down from (x, y), `h` pixels long, ending in a round drop. */
+function drip(ctx: Ctx, x: number, y: number, w: number, h: number, color: string) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.roundRect(x - w / 2, y, w, h, w / 2);
+  ctx.moveTo(x + w * 0.9, y + h);
+  ctx.arc(x, y + h, w * 0.9, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+const randomPaint = (random: () => number) =>
+  palette.paints[Math.floor(random() * palette.paints.length)];
+
+/** A drip's length, in pixels: up to about 20, drop included. */
+const dripLength = (random: () => number) => 5 + random() * 13;
+
+/** Drips hanging from an edge running from `a` to `b`, `z` pixels up. */
+function hangingDrips(
+  ctx: Ctx,
+  a: Point,
+  b: Point,
+  z: number,
+  count: number,
+  random: () => number,
+) {
+  for (let i = 0; i < count; i++) {
+    const s = 0.08 + random() * 0.84;
+    const [x, y] = at(lerp(a.x, b.x, s), lerp(a.y, b.y, s), z);
+    drip(ctx, x, y - 1, 1.4 + random() * 1.4, dripLength(random), randomPaint(random));
+  }
+}
+
+/** Splats scattered over an upright face from `a` to `b`, between heights `z0` and `z1`. */
+function faceSplats(
+  ctx: Ctx,
+  a: Point,
+  b: Point,
+  z0: number,
+  z1: number,
+  count: number,
+  r: number,
+  random: () => number,
+) {
+  for (let i = 0; i < count; i++) {
+    const s = 0.1 + random() * 0.8;
+    const [x, y] = at(lerp(a.x, b.x, s), lerp(a.y, b.y, s), lerp(z0, z1, random()));
+    wallSplat(ctx, x, y, r * (0.6 + random() * 0.6), randomPaint(random), random);
   }
 }
 
 /**
  * Paint drips running down from a sign's bottom edge, in plane-local
- * coordinates, plus a splat on one corner. `seed` keeps them in place.
+ * coordinates, plus splats on its corners and its face. `seed` keeps them in place.
  */
-function drips(ctx: Ctx, width: number, height: number, seed: number) {
+function drips(ctx: Ctx, width: number, height: number, seed: number, count = 5) {
   const random = seededRandom(seed);
   const bottom = height / 2 + 1;
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = palette.paints[Math.floor(random() * palette.paints.length)];
-    const x = (random() - 0.5) * (width - 10);
-    const w = 1.4 + random() * 1.2;
-    const h = 3 + random() * 6;
+  for (let i = 0; i < count; i++) {
+    const x = (random() - 0.5) * (width - 8);
+    drip(ctx, x, bottom - 2, 1.4 + random() * 1.4, dripLength(random), randomPaint(random));
+  }
+  for (const corner of [-1, 1]) {
+    const color = randomPaint(random);
+    const cx = corner * (width / 2 - 1);
+    const cy = (random() < 0.5 ? -1 : 1) * (height / 2 - 1);
+    ctx.fillStyle = color;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, bottom - 2, w, h, w / 2);
-    ctx.arc(x, bottom - 2 + h, w * 0.8, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+    ctx.moveTo(cx - corner * 4 + 1.6, cy + 1);
+    ctx.arc(cx - corner * 4, cy + 1, 1.6, 0, Math.PI * 2);
+    ctx.moveTo(cx + corner + 1.4, cy + 4);
+    ctx.arc(cx + corner, cy + 4, 1.4, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.fillStyle = palette.paints[Math.floor(random() * palette.paints.length)];
-  const corner = random() < 0.5 ? -1 : 1;
-  const cx = corner * (width / 2 - 1);
-  const cy = -height / 2 + 1;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 3, 0, Math.PI * 2);
-  ctx.arc(cx - corner * 4, cy + 1, 1.6, 0, Math.PI * 2);
-  ctx.arc(cx + corner * 1, cy + 4, 1.4, 0, Math.PI * 2);
-  ctx.fill();
+  // A small splat across the face, but clear of the middle so the name stays readable.
+  const face = (random() < 0.5 ? -1 : 1) * width * (0.3 + random() * 0.1);
+  wallSplat(
+    ctx,
+    face,
+    (random() < 0.5 ? -1 : 1) * (height / 2 - 1.5),
+    2.2,
+    randomPaint(random),
+    random,
+  );
 }
 
 // ── Ground ────────────────────────────────────────────────────────────────
@@ -330,14 +453,8 @@ export interface GroundLayer {
   scale: number;
 }
 
-/**
- * Draws the parts of the ground that never change (the grass, paths, trees
- * and the hedge's back two sides) once, onto an off-screen canvas covering
- * groundBounds(map). It uses `scale` device pixels per world pixel, or less
- * when that would make the canvas too big, so its size stays bounded however
- * long the midway grows.
- */
-export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
+/** An off-screen canvas covering groundBounds(map), set up to draw on in world pixels. */
+function layerCanvas(map: MidwayMap, wanted: number) {
   const bounds = groundBounds(map);
   const area = (bounds.right - bounds.left) * (bounds.bottom - bounds.top);
   const scale = Math.min(wanted, Math.sqrt(MAX_GROUND_PIXELS / area));
@@ -346,6 +463,18 @@ export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
   canvas.height = Math.ceil((bounds.bottom - bounds.top) * scale);
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(scale, 0, 0, scale, -bounds.left * scale, -bounds.top * scale);
+  return { canvas, scale, ctx, bounds };
+}
+
+/**
+ * Draws the parts of the ground that never change (the grass, paths, trees
+ * and the hedge's back two sides) once, onto an off-screen canvas covering
+ * groundBounds(map). It uses `scale` device pixels per world pixel, or less
+ * when that would make the canvas too big, so its size stays bounded however
+ * long the midway grows.
+ */
+export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
+  const { canvas, scale, ctx } = layerCanvas(map, wanted);
 
   // Lighter plots of grass inside the hedge, raised a little above the paths.
   poly(ctx, rectPoints({ x: 0, y: 0, w: map.width, h: map.height }), palette.grassLight);
@@ -367,8 +496,12 @@ export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
   }
   ctx.stroke();
 
-  // Paint splats on the paths and the grass, drawn once here so they stay put.
-  for (const s of paintSplats(map, palette.paints.length)) splat(ctx, s);
+  // Paint on the paths and the grass, drawn once here so it stays put: splats
+  // and puddles, streaks and skid trails, and tipped-over buckets.
+  const paints = palette.paints.length;
+  for (const s of paintSplats(map, paints)) splat(ctx, s);
+  for (const s of paintStreaks(map, paints)) streak(ctx, s);
+  for (const b of paintBuckets(map, paints)) bucket(ctx, b);
 
   // Trees out in the field behind the midway.
   for (let i = 0; i < map.width; i += 2) tree(ctx, i + 0.5 + hash(i, 1) * 0.6, -1.4 - hash(i, 2));
@@ -377,6 +510,225 @@ export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
   hedge(ctx, { x: 0, y: 0, w: map.width, h: 1 });
   hedge(ctx, { x: 0, y: 0, w: 1, h: map.height });
   return { canvas, scale };
+}
+
+/** A streak of paint smeared along a path, or a skid trail through it. */
+function streak(ctx: Ctx, s: Streak) {
+  const color = palette.paints[s.paint];
+  const from = at(s.from.x, s.from.y);
+  const to = at(s.to.x, s.to.y);
+  const width = s.width * ISO_RX;
+  if (!s.skid) {
+    // A smear that thins out towards its end, with a blob where it started.
+    ctx.globalAlpha = 0.9;
+    stroke(ctx, [from, to], color, width);
+    stroke(ctx, [from, [lerp(from[0], to[0], 0.6), lerp(from[1], to[1], 0.6)]], color, width * 1.6);
+    ctx.globalAlpha = 1;
+    oval(ctx, from[0], from[1], width * 1.6, width, color);
+    return;
+  }
+  // Two thin lines side by side, ending in a smudge.
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const length = Math.hypot(dx, dy) || 1;
+  const nx = (-dy / length) * width * 1.4;
+  const ny = (dx / length) * width * 1.4;
+  for (const side of [-1, 1]) {
+    stroke(
+      ctx,
+      [
+        [from[0] + nx * side, from[1] + ny * side],
+        [to[0] + nx * side, to[1] + ny * side],
+      ],
+      color,
+      Math.max(1, width * 0.5),
+    );
+  }
+  oval(ctx, to[0], to[1], width * 2.2, width * 1.3, color);
+}
+
+/** A paint bucket lying on its side, its puddle spilling out of the open end. */
+function bucket(ctx: Ctx, b: PaintBucket) {
+  splat(ctx, b.puddle);
+  const color = palette.paints[b.paint];
+  const [cx, cy] = at(b.x, b.y, 4);
+  const mouth = toScreen(Math.cos(b.angle), Math.sin(b.angle));
+  const length = Math.hypot(mouth.x, mouth.y) || 1;
+  const ux = mouth.x / length;
+  const uy = mouth.y / length;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.atan2(uy, ux));
+  oval(ctx, -2, 4, 9, 3, palette.shadow);
+  // The body, the band round it and the open end with paint inside.
+  ctx.fillStyle = palette.metalShade;
+  ctx.beginPath();
+  ctx.roundRect(-8, -5, 13, 10, 2);
+  ctx.fill();
+  ctx.fillStyle = color;
+  ctx.fillRect(-4, -5, 4, 10);
+  oval(ctx, 5, 0, 2.6, 5.6, palette.metal);
+  oval(ctx, 5, 0, 1.8, 4.4, color);
+  oval(ctx, -8, 0, 2, 5, palette.metalShade);
+  ctx.restore();
+}
+
+// ── Paint that comes and goes ─────────────────────────────────────────────
+
+/**
+ * The footprints and the paint balloons' splats, on one off-screen canvas the
+ * same size as the ground layer. Each frame, only the parts where something
+ * appeared, faded or went away are drawn again.
+ */
+export interface PaintLayer extends GroundLayer {
+  ctx: Ctx;
+  bounds: Box;
+  /** What is on the layer now, and how it was drawn. */
+  drawn: Map<object, { box: Box; opacity: number }>;
+}
+
+export function createPaintLayer(map: MidwayMap, wanted: number): PaintLayer {
+  return { ...layerCanvas(map, wanted), drawn: new Map() };
+}
+
+function splatBox(s: Splat): Box {
+  const [x, y] = at(s.x, s.y);
+  // The droplets fly out to a little over twice the splat's radius.
+  const rx = s.size * ISO_RX * 2.3 + 1;
+  const ry = s.size * ISO_RY * 2.3 + 1;
+  return { left: x - rx, right: x + rx, top: y - ry, bottom: y + ry };
+}
+
+function footprintBox(f: Footprint): Box {
+  const [x, y] = at(f.x, f.y);
+  return { left: x - 5, right: x + 5, top: y - 4, bottom: y + 4 };
+}
+
+function footprint(ctx: Ctx, f: Footprint) {
+  const [x, y] = at(f.x, f.y);
+  const heading = toScreen(f.dx, f.dy);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(heading.y, heading.x));
+  ctx.scale(1, 0.6);
+  ctx.fillStyle = palette.paints[f.paint];
+  ctx.beginPath();
+  ctx.ellipse(0.8, 0, 2.2, 1.3, 0, 0, Math.PI * 2);
+  ctx.moveTo(-1.6, 0);
+  ctx.ellipse(-2.2, 0, 1.1, 1.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+const overlaps = (a: Box, b: Box) =>
+  a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+/**
+ * Brings the paint layer up to date with the balloons' splats and the
+ * footprints, redrawing only the areas that changed.
+ */
+export function updatePaintLayer(
+  layer: PaintLayer,
+  splats: readonly Splat[],
+  footprints: readonly Footprint[],
+) {
+  const { ctx, drawn, bounds, scale } = layer;
+  const items = new Map<object, { box: Box; opacity: number; draw: () => void }>();
+  for (const s of splats) items.set(s, { box: splatBox(s), opacity: 1, draw: () => splat(ctx, s) });
+  for (const f of footprints) {
+    const opacity = footprintOpacity(f.age);
+    items.set(f, { box: footprintBox(f), opacity, draw: () => footprint(ctx, f) });
+  }
+  const dirty: Box[] = [];
+  for (const [item, now] of items) {
+    if (drawn.get(item)?.opacity !== now.opacity) dirty.push(now.box);
+  }
+  for (const [item, before] of drawn) if (!items.has(item)) dirty.push(before.box);
+  if (dirty.length === 0) return;
+
+  // Snap each area to whole device pixels so redrawn edges line up.
+  const snap = (v: number, origin: number, round: (n: number) => number) =>
+    origin + round((v - origin) * scale) / scale;
+  for (const area of dirty) {
+    const box: Box = {
+      left: snap(area.left, bounds.left, Math.floor),
+      right: snap(area.right, bounds.left, Math.ceil),
+      top: snap(area.top, bounds.top, Math.floor),
+      bottom: snap(area.bottom, bounds.top, Math.ceil),
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.left, box.top, box.right - box.left, box.bottom - box.top);
+    ctx.clip();
+    ctx.clearRect(box.left, box.top, box.right - box.left, box.bottom - box.top);
+    for (const item of items.values()) {
+      if (item.opacity <= 0 || !overlaps(item.box, box)) continue;
+      ctx.globalAlpha = item.opacity;
+      item.draw();
+    }
+    ctx.restore();
+  }
+  drawn.clear();
+  for (const [item, { box, opacity }] of items) drawn.set(item, { box, opacity });
+}
+
+/** How high over its splat a paint balloon bursts, in pixels. */
+const BURST_HEIGHT = 150;
+
+/**
+ * Paint balloons: hanging high over the midway, bursting, their paint falling
+ * and splashing where it lands. The splats they leave are on the paint layer.
+ */
+export function drawPaintBalloons(ctx: Ctx, balloons: readonly PaintBalloon[]) {
+  for (const { splat: s, age } of balloons) {
+    const color = palette.paints[s.paint];
+    const [x, y] = at(s.x, s.y);
+    const sky = y - BURST_HEIGHT;
+    const random = seededRandom(s.shape);
+    if (age < BALLOON_HANG) {
+      // Swelling and wobbling, about to pop.
+      const swell = 1 + (age / BALLOON_HANG) * 0.35;
+      const wobble = Math.sin(age * 40) * 0.8;
+      oval(ctx, x + wobble, sky, 6 * swell, 7.5 * swell, color);
+      oval(ctx, x + wobble - 2, sky - 3, 1.6, 2.2, palette.shine);
+      continue;
+    }
+    if (age < BALLOON_HANG + BALLOON_FALL) {
+      const s1 = (age - BALLOON_HANG) / BALLOON_FALL;
+      // The burst: droplets flying out from where the balloon was.
+      ctx.globalAlpha = 1 - s1;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2 + random();
+        const d = 6 + s1 * 22;
+        const px = x + Math.cos(a) * d;
+        const py = sky + Math.sin(a) * d + s1 * s1 * 20;
+        ctx.moveTo(px + 1.4, py);
+        ctx.arc(px, py, 1.4, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      // The paint falling, stretching as it speeds up.
+      const fy = lerp(sky, y, s1 * s1);
+      oval(ctx, x, fy, 4.5, 4.5 + s1 * 5, color);
+      continue;
+    }
+    // The splash: droplets jumping out of the new splat and falling back.
+    const s2 = (age - BALLOON_HANG - BALLOON_FALL) / BALLOON_SPLASH;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + random() * 0.5;
+      const d = s.size * ISO_RX * (1 + s2 * 1.4);
+      const px = x + Math.cos(a) * d;
+      const py = y + Math.sin(a) * d * 0.5 - Math.sin(s2 * Math.PI) * 10;
+      const r = 1.8 * (1 - s2 * 0.6);
+      ctx.moveTo(px + r, py);
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
 }
 
 function tree(ctx: Ctx, x: number, y: number) {
@@ -410,6 +762,16 @@ function hedge(ctx: Ctx, area: Rect) {
     palette.hedge,
     palette.hedgeDark,
   );
+  // Paint on about every other bush, on its top or its front.
+  for (let y = area.y; y < area.y + area.h; y++) {
+    for (let x = area.x; x < area.x + area.w; x++) {
+      if (hash(x, y, 5) > 0.5) continue;
+      const random = seededRandom(x * 97 + y * 31 + 11);
+      const [px, py] = at(x + 0.3 + random() * 0.4, y + 0.3 + random() * 0.4, 9);
+      const down = random() < 0.5 ? 0 : 5;
+      wallSplat(ctx, px, py + down, 2.2 + random() * 1.6, randomPaint(random), random);
+    }
+  }
 }
 
 /** The hedge's front two sides, which can stand in front of anything. */
@@ -1310,7 +1672,7 @@ export function drawBunting(ctx: Ctx, map: MidwayMap, t: number, view: Box) {
       points.push([lerp(p[0], q[0], s), lerp(p[1], q[1], s) + 4 * sag * s * (1 - s)]);
     }
     stroke(ctx, points, palette.woodDark, 0.6);
-    flags(ctx, points, t, 4, n);
+    flags(ctx, points, t, 4, n, true);
   });
 }
 
@@ -1506,6 +1868,11 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
     );
   });
 
+  // Paint on both walls we can see, and on the roof.
+  const paint = seededRandom(slot.index * 7919 + 13);
+  faceSplats(ctx, { x: x0, y: y1 }, { x: x1, y: y1 }, 3, wall - 4, 3, 3.4, paint);
+  faceSplats(ctx, { x: x1, y: y1 }, { x: x1, y: y0 }, 3, wall - 4, 3, 3.4, paint);
+
   box(
     ctx,
     x0 - 0.06,
@@ -1518,6 +1885,17 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
     scheme.wallShade,
     scheme.wallShade,
   );
+  for (let i = 0; i < 3; i++) {
+    const size = 0.16 + paint() * 0.14;
+    const roof: Splat = {
+      x: x0 + size + paint() * (s - 2 * size),
+      y: y0 + size + paint() * (s - 2 * size),
+      size,
+      paint: Math.floor(paint() * palette.paints.length),
+      shape: Math.floor(paint() * 2 ** 31),
+    };
+    splat(ctx, roof, wall + 3);
+  }
 
   // Striped awnings over each window.
   const reach = open ? 0.42 : 0.12;
@@ -1567,6 +1945,23 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
     strips,
     2.5,
     scheme.awning,
+  );
+  // Long drips running off the edges of both awnings.
+  hangingDrips(
+    ctx,
+    { x: x0, y: y1 + 0.06 + reach },
+    { x: x1, y: y1 + 0.06 + reach },
+    wall - 9,
+    3,
+    paint,
+  );
+  hangingDrips(
+    ctx,
+    { x: x1 + 0.06 + reach, y: y1 },
+    { x: x1 + 0.06 + reach, y: y0 },
+    wall - 9,
+    2,
+    paint,
   );
 
   // The sign on the roof, with the game's name on it.
@@ -1717,6 +2112,28 @@ export function drawArch(ctx: Ctx, map: MidwayMap, t: number) {
       palette.wood,
       palette.woodDark,
     );
+  // Splats up both posts, and paint running down them.
+  const paint = seededRandom(map.height * 13 + 5);
+  for (const px of [left, right]) {
+    faceSplats(
+      ctx,
+      { x: px, y: y + 0.11 },
+      { x: px + 0.26, y: y + 0.11 },
+      6,
+      ARCH_HEIGHT - 6,
+      4,
+      2.6,
+      paint,
+    );
+    hangingDrips(
+      ctx,
+      { x: px, y: y + 0.11 },
+      { x: px + 0.26, y: y + 0.11 },
+      ARCH_HEIGHT - 4,
+      1,
+      paint,
+    );
+  }
   const centre = at((left + right + 0.26) / 2, y, ARCH_HEIGHT + 2);
   onPlane(ctx, centre, () => {
     ctx.fillStyle = palette.gold;
@@ -1732,7 +2149,15 @@ export function drawArch(ctx: Ctx, map: MidwayMap, t: number) {
       edge: palette.woodDark,
       text: palette.gold,
     });
-    drips(ctx, 92, 20, 7);
+    drips(ctx, 92, 20, 7, 9);
+    // More paint over the arch's top.
+    const random = seededRandom(71);
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI + 0.3 + random() * (Math.PI - 0.6);
+      const x = Math.cos(a) * 14;
+      const y = -10 + Math.sin(a) * 10;
+      wallSplat(ctx, x, y, 2 + random() * 1.5, randomPaint(random), random);
+    }
     for (let i = 0; i < 14; i++) {
       ctx.fillStyle = Math.sin(t * 5 - i * 0.8) > 0 ? palette.cream : palette.goldShade;
       ctx.beginPath();
@@ -1795,7 +2220,124 @@ export function drawFloaters(ctx: Ctx, floaters: readonly Floater[]) {
 
 // ── Everything else ───────────────────────────────────────────────────────
 
+/** Paint splats and drips on a prop, in fixed places for that prop. */
+function propPaint(ctx: Ctx, prop: Prop) {
+  const random = seededRandom(prop.x * 131 + prop.y * 17 + 3);
+  const cx = prop.x + prop.w / 2;
+  const cy = prop.y + prop.h / 2;
+  /** Splats round the front of a round wall `r` tiles out. */
+  const ring = (r: number, z0: number, z1: number, count: number, size: number) => {
+    const c = at(cx, cy);
+    for (let i = 0; i < count; i++) {
+      const angle = 0.25 + random() * (Math.PI - 0.5);
+      const [x, y] = rimPoint(c, r, angle, lerp(z0, z1, random()));
+      wallSplat(ctx, x, y, size * (0.6 + random() * 0.6), randomPaint(random), random);
+    }
+  };
+  /** Splats on the two faces we can see of a box. */
+  const front = (
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    z0: number,
+    z1: number,
+    count: number,
+    size: number,
+  ) => {
+    faceSplats(ctx, { x: x0, y: y1 }, { x: x1, y: y1 }, z0, z1, Math.ceil(count / 2), size, random);
+    faceSplats(
+      ctx,
+      { x: x1, y: y1 },
+      { x: x1, y: y0 },
+      z0,
+      z1,
+      Math.floor(count / 2),
+      size,
+      random,
+    );
+  };
+  switch (prop.kind) {
+    case 'big-top':
+      ring(1.9, 6, 34, 7, 4.5);
+      return;
+    case 'round-tent':
+      ring(1.55, 5, 26, 5, 4);
+      return;
+    case 'carousel':
+      ring(1.75, 1, 5, 4, 2.6);
+      return;
+    case 'peaked-tent':
+      front(
+        prop.x + 0.2,
+        prop.y + 0.25,
+        prop.x + prop.w - 0.2,
+        prop.y + prop.h - 0.25,
+        3,
+        20,
+        6,
+        4,
+      );
+      return;
+    case 'ferris-wheel': {
+      front(cx - 0.6, cy - 0.5, cx + 0.6, cy + 0.5, 1, 3, 2, 2);
+      // Up the front legs.
+      for (const side of [-1.4, 1.4]) {
+        const foot = at(cx + side, cy + 0.43);
+        const hub = at(cx, cy + 0.43, 76);
+        const s = 0.1 + random() * 0.4;
+        const [x, y] = [lerp(foot[0], hub[0], s), lerp(foot[1], hub[1], s)];
+        wallSplat(ctx, x, y, 2.4, randomPaint(random), random);
+      }
+      return;
+    }
+    case 'wagon':
+      front(prop.x + 0.1, prop.y + 0.1, prop.x + prop.w - 0.1, prop.y + prop.h - 0.15, 9, 29, 5, 3);
+      return;
+    case 'cart':
+      front(prop.x + 0.18, prop.y + 0.3, prop.x + 0.82, prop.y + 0.75, 7, 17, 3, 2.4);
+      return;
+    case 'ticket-booth':
+      front(prop.x + 0.15, prop.y + 0.15, prop.x + 0.85, prop.y + 0.85, 3, 24, 3, 2.4);
+      return;
+    case 'bench':
+      front(prop.x + 0.12, prop.y + 0.38, prop.x + 0.88, prop.y + 0.44, 9, 14, 2, 1.6);
+      return;
+    case 'planter': {
+      front(prop.x + 0.28, prop.y + 0.28, prop.x + 0.72, prop.y + 0.72, 2, 6, 2, 1.6);
+      const [x, y] = at(prop.x + 0.5, prop.y + 0.5);
+      wallSplat(ctx, x + 1, y - 15, 2.2, randomPaint(random), random);
+      return;
+    }
+    case 'balloons':
+      front(prop.x + 0.42, prop.y + 0.42, prop.x + 0.58, prop.y + 0.58, 1, 3, 1, 1.2);
+      return;
+    case 'bunting-pole': {
+      const [x, y] = at(prop.x + 0.5, prop.y + 0.5);
+      const z = 10 + random() * 24;
+      wallSplat(ctx, x, y - z, 1.8, randomPaint(random), random);
+      drip(ctx, x + 0.4, y - z, 1.2, dripLength(random), randomPaint(random));
+      return;
+    }
+    case 'billboard': {
+      const { y, left, right, centre } = billboardFrame(prop);
+      for (const px of [left, right])
+        front(px - 0.07, y - 0.07, px + 0.07, y + 0.07, 4, BILLBOARD_HEIGHT, 2, 2);
+      const { width, height, frame } = BILLBOARD_SIGN;
+      onPlane(ctx, centre, () =>
+        drips(ctx, width + frame * 2, height + frame * 2, prop.x * 7 + prop.y, 6),
+      );
+      return;
+    }
+  }
+}
+
 export function drawProp(ctx: Ctx, prop: Prop, t: number) {
+  drawPropOnly(ctx, prop, t);
+  propPaint(ctx, prop);
+}
+
+function drawPropOnly(ctx: Ctx, prop: Prop, t: number) {
   switch (prop.kind) {
     case 'big-top':
       return bigTop(ctx, prop, t);
