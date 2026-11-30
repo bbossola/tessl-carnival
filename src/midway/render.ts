@@ -11,6 +11,7 @@ import {
   paintSplats,
   paintStreaks,
   seededRandom,
+  SPLAT_REACH,
   toScreen,
   type BoothSlot,
   type Footprint,
@@ -593,9 +594,8 @@ export function createPaintLayer(map: MidwayMap, wanted: number): PaintLayer {
 
 function splatBox(s: Splat): Box {
   const [x, y] = at(s.x, s.y);
-  // The droplets fly out to a little over twice the splat's radius.
-  const rx = s.size * ISO_RX * 2.3 + 1;
-  const ry = s.size * ISO_RY * 2.3 + 1;
+  const rx = s.size * ISO_RX * SPLAT_REACH + 1;
+  const ry = s.size * ISO_RY * SPLAT_REACH + 1;
   return { left: x - rx, right: x + rx, top: y - ry, bottom: y + ry };
 }
 

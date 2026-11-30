@@ -29,6 +29,7 @@ import {
   PUDDLE_ACROSS,
   seededRandom,
   SPLAT_ACROSS,
+  SPLAT_REACH,
   toScreen,
   toTile,
   updatePaintRain,
@@ -210,15 +211,16 @@ describe('paintSplats', () => {
     expect(paintSplats(map, 4, 2)).not.toEqual(paintSplats(map, 4, 1));
   });
 
-  it('keeps every splat inside the hedge and picks one of the paints', () => {
+  it('keeps every splat, droplets and all, inside the hedge and picks one of the paints', () => {
     const map = layoutMidway(['water-cannon']);
     const splats = paintSplats(map, 4);
     expect(splats.length).toBeGreaterThan(0);
     for (const s of splats) {
-      expect(s.x - s.size).toBeGreaterThan(1);
-      expect(s.x + s.size).toBeLessThan(map.width - 1);
-      expect(s.y - s.size).toBeGreaterThan(1);
-      expect(s.y + s.size).toBeLessThan(map.height - 1);
+      const reach = s.size * SPLAT_REACH;
+      expect(s.x - reach).toBeGreaterThan(1);
+      expect(s.x + reach).toBeLessThan(map.width - 1);
+      expect(s.y - reach).toBeGreaterThan(1);
+      expect(s.y + reach).toBeLessThan(map.height - 1);
       expect(s.paint).toBeGreaterThanOrEqual(0);
       expect(s.paint).toBeLessThan(4);
     }

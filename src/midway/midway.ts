@@ -119,9 +119,10 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Paint the player can step in, and the footprints they leave after.
   const paints = palette.paints.length;
+  // In the order drawGroundLayer draws them, since paintUnder takes the last one that covers a spot.
   const groundPaint = [
-    ...paintBuckets(map, paints).map((b) => b.puddle),
     ...paintSplats(map, paints),
+    ...paintBuckets(map, paints).map((b) => b.puddle),
   ];
   const trail = createPaintTrail(player);
   const rain = createPaintRain(Math.random);

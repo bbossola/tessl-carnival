@@ -111,6 +111,8 @@ export const TILES_PER_PUDDLE = 60;
 /** How far across, in tiles, an ordinary splat and a puddle are. */
 export const SPLAT_ACROSS = { min: 0.4, max: 1.2 } as const;
 export const PUDDLE_ACROSS = { min: 2, max: 3 } as const;
+/** How far a splat's droplets fly from its centre, in multiples of its radius. */
+export const SPLAT_REACH = 2.3;
 
 /** A splat of a random size inside the hedge, `across` tiles wide. */
 function randomSplat(
@@ -120,8 +122,8 @@ function randomSplat(
   across: { min: number; max: number },
 ): Splat {
   const size = (across.min + random() * (across.max - across.min)) / 2;
-  // Keep the whole splat inside the hedge, with a little room to spare.
-  const inside = size + 1.05;
+  // Keep the whole splat, droplets and all, inside the hedge, with a little room to spare.
+  const inside = size * SPLAT_REACH + 1.05;
   return {
     x: inside + random() * (map.width - 2 * inside),
     y: inside + random() * (map.height - 2 * inside),
