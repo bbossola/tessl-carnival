@@ -16,7 +16,9 @@ import {
   type WhackAClownState,
   addParticles,
   addSplat,
+  clownAt,
   createState,
+  faceY,
   popInterval,
   splatBurst,
   step,
@@ -32,7 +34,7 @@ const first = () => 0;
 function popClown(state: WhackAClownState, index = 0, age = 0) {
   const hole = state.holes[index];
   hole.clown = { age, upFor: 1, hitAge: null };
-  return { x: hole.x, y: hole.y - CLOWN_RADIUS };
+  return { x: hole.x, y: faceY(hole, hole.clown) };
 }
 
 describe('whack-a-clown', () => {
@@ -132,6 +134,38 @@ describe('whack-a-clown', () => {
     at = popClown(state, 1);
     swing(state, at.x, at.y, first);
     expect(state.combo).toBe(1);
+  });
+
+  it('starts the combo again after a miss', () => {
+    const state = createState();
+    state.nextPop = 100;
+    let at = popClown(state, 0);
+    swing(state, at.x, at.y, first);
+    expect(swing(state, 400, 50, first)).toBe('miss');
+    for (let i = 1; i < COMBO_SIZE; i++) {
+      at = popClown(state, i);
+      swing(state, at.x, at.y, first);
+    }
+    expect(state.combo).toBe(COMBO_SIZE - 1);
+    expect(state.particles.some((p) => p.kind === 'confetti')).toBe(false);
+  });
+
+  it('hits the face where it is as it rises and ducks', () => {
+    const state = createState();
+    const hole = state.holes[0];
+    // Just popped up: the face is still low, half hidden by the rim.
+    hole.clown = { age: 0.03, upFor: 1, hitAge: null };
+    const rising = faceY(hole, hole.clown);
+    expect(rising).toBeGreaterThan(hole.y - CLOWN_RADIUS);
+    expect(clownAt(state, hole.x + 35, rising)).toBe(hole);
+    // Below the rim nothing shows, so nothing can be hit.
+    expect(clownAt(state, hole.x, hole.y + 5)).toBeUndefined();
+    // Where the face will be once fully up is empty air for now.
+    expect(clownAt(state, hole.x, hole.y - CLOWN_RADIUS * 1.9)).toBeUndefined();
+
+    // Ducking: the face sinks again.
+    hole.clown = { age: 0.97, upFor: 1, hitAge: null };
+    expect(clownAt(state, hole.x + 35, faceY(hole, hole.clown))).toBe(hole);
   });
 
   it('caps the particles and the splats', () => {

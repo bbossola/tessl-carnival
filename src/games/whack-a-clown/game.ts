@@ -252,13 +252,29 @@ export function stepSplats(state: WhackAClownState, dt: number): void {
   state.splats = state.splats.filter((s) => s.age < SPLAT_LIFE);
 }
 
-/** The clown under the point, if one is up and not already hit. */
+/** How far a clown has risen out of its hole, from 0 to 1. */
+export function riseOf(clown: Clown): number {
+  const up = Math.min(clown.age / 0.12, 1);
+  const down = Math.min((clown.upFor - clown.age) / 0.12, 1);
+  return clown.hitAge !== null ? up : Math.max(Math.min(up, down), 0);
+}
+
+/** Where the centre of a clown's face is right now, as it rises and ducks. */
+export function faceY(hole: Hole, clown: Clown): number {
+  return hole.y - CLOWN_RADIUS * riseOf(clown);
+}
+
+/**
+ * The clown under the point, if one is up and not already hit. Only the part of
+ * the face above the hole's rim can be hit, since that's all that shows.
+ */
 export function clownAt(state: WhackAClownState, x: number, y: number): Hole | undefined {
   return state.holes.find(
     (hole) =>
       hole.clown !== null &&
       hole.clown.hitAge === null &&
-      Math.hypot(x - hole.x, y - (hole.y - CLOWN_RADIUS)) <= CLOWN_RADIUS,
+      y <= hole.y &&
+      Math.hypot(x - hole.x, y - faceY(hole, hole.clown)) <= CLOWN_RADIUS,
   );
 }
 
@@ -275,6 +291,9 @@ export function swing(
   const hole = clownAt(state, x, y);
   if (!hole || !hole.clown) {
     dustPuff(state, x, y, random);
+    // A miss breaks the run of hits, so the next hit starts a new combo.
+    state.combo = 0;
+    state.lastHitAt = null;
     return 'miss';
   }
 
@@ -331,18 +350,10 @@ export function step(state: WhackAClownState, dt: number, random: Random = Math.
   }
 }
 
-/** How far a clown has risen out of its hole, from 0 to 1. */
-function riseOf(clown: Clown): number {
-  const up = Math.min(clown.age / 0.12, 1);
-  const down = Math.min((clown.upFor - clown.age) / 0.12, 1);
-  return clown.hitAge !== null ? up : Math.max(Math.min(up, down), 0);
-}
-
 function drawClown(ctx: CanvasRenderingContext2D, hole: Hole, clown: Clown) {
   const { colors } = theme;
-  const rise = riseOf(clown);
   const cx = hole.x;
-  const cy = hole.y - CLOWN_RADIUS * rise;
+  const cy = faceY(hole, clown);
   const flash = clown.hitAge !== null;
 
   // Only the part above the hole's rim shows.

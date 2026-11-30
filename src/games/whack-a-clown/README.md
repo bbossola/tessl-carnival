@@ -21,7 +21,8 @@ foam bat before they duck back down.
 | Any other hit                                  | 1      |
 
 A swing that misses every clown scores nothing. A clown you have already bopped
-can't be hit again.
+can't be hit again. Only the part of a clown above the hole's rim can be hit,
+and the hit area rises and ducks with it.
 
 Your final score is saved to the carnival's score board when the round ends.
 
@@ -31,7 +32,8 @@ Your final score is saved to the carnival's score board when the round ends.
   custard blobs that fly out. It leaves a splat on the booth that drips and
   fades.
 - Three or more hits in a row, each within 0.8 seconds of the last, make a
-  combo: a bigger splat and a burst of confetti.
+  combo: a bigger splat and a burst of confetti. A miss ends the run, so the
+  next hit starts counting again.
 - A miss shows a small puff of dust.
 - The bat squashes and stretches as it swings.
 - There are never more than 160 particles or 12 splats on screen, so the game
@@ -40,7 +42,7 @@ Your final score is saved to the carnival's score board when the round ends.
 ## Files
 
 - `game.ts`: the game logic (`createState`, `step`, `swing`, `scoreForHit`,
-  `popInterval`, `upTimeAt`, and the effects: `splatBurst`, `confettiBurst`,
+  `popInterval`, `upTimeAt`, `clownAt`, `riseOf`, `faceY`, and the effects: `splatBurst`, `confettiBurst`,
   `dustPuff`, `stepParticles`, `stepSplats`) and the `whackAClown` entry, the
   default export the midway finds.
 - `game.test.ts`: tests for the game logic and the effects.
