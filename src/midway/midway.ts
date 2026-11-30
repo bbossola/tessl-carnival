@@ -3,6 +3,7 @@ import {
   archBounds,
   BOOTH_SIGN_HEIGHT,
   boothBounds,
+  createPaintLayer,
   drawArch,
   drawBooth,
   drawBunting,
@@ -11,6 +12,7 @@ import {
   drawFrontHedge,
   drawField,
   drawGroundLayer,
+  drawPaintBalloons,
   drawProp,
   drawWalker,
   groundBounds,
@@ -18,24 +20,32 @@ import {
   label,
   PLAYER_LOOK,
   propBounds,
+  updatePaintLayer,
   visitorLook,
   type Box,
   type Cloud,
   type Floater,
   type GroundLayer,
+  type PaintLayer,
 } from './render';
 import {
   boothInReach,
+  createPaintRain,
+  createPaintTrail,
   createVisitors,
   createWalker,
   findPath,
   followPath,
   inputDirection,
   layoutMidway,
+  paintBuckets,
+  paintSplats,
   pathToBooth,
   strollTiles,
   toScreen,
   toTile,
+  updatePaintRain,
+  updatePaintTrail,
   updateVisitor,
   walk,
   type BoothSlot,
@@ -107,6 +117,14 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   }));
   const floaters: Floater[] = [];
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Paint the player can step in, and the footprints they leave after.
+  const paints = palette.paints.length;
+  const groundPaint = [
+    ...paintBuckets(map, paints).map((b) => b.puddle),
+    ...paintSplats(map, paints),
+  ];
+  const trail = createPaintTrail(player);
+  const rain = createPaintRain(Math.random);
   let nextFloater = 2;
   let inReach: BoothSlot | undefined;
   let destination: Point | undefined;
@@ -119,6 +137,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   let zoom = 2;
   let view = { w: 0, h: 0 };
   let ground: GroundLayer | undefined;
+  let paintLayer: PaintLayer | undefined;
   const camera = { x: 0, y: 0 };
   let cameraReady = false;
 
@@ -135,6 +154,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     );
     view = { w: canvas.clientWidth / zoom, h: canvas.clientHeight / zoom };
     ground = drawGroundLayer(map, zoom * dpr);
+    paintLayer = createPaintLayer(map, zoom * dpr);
   };
   const observer = new ResizeObserver(resize);
   observer.observe(canvas);
@@ -287,13 +307,13 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     const visible: Box = { left: cam.x, top: cam.y, right: cam.x + view.w, bottom: cam.y + view.h };
     ctx.setTransform(k, 0, 0, k, -cam.x * k, -cam.y * k);
     drawField(ctx, visible);
-    if (ground) {
-      const bounds = groundBounds(map);
-      if (ground.scale === k) {
+    const bounds = groundBounds(map);
+    const blit = (layer: GroundLayer) => {
+      if (layer.scale === k) {
         // Pixel for pixel, at a whole-pixel offset, so it stays crisp.
         ctx.setTransform(1, 0, 0, 1, 0, 0);
         ctx.drawImage(
-          ground.canvas,
+          layer.canvas,
           Math.round((bounds.left - cam.x) * k),
           Math.round((bounds.top - cam.y) * k),
         );
@@ -301,13 +321,18 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       } else {
         // A midway too long to pre-draw at full sharpness: stretch it to fit.
         ctx.drawImage(
-          ground.canvas,
+          layer.canvas,
           bounds.left,
           bounds.top,
-          ground.canvas.width / ground.scale,
-          ground.canvas.height / ground.scale,
+          layer.canvas.width / layer.scale,
+          layer.canvas.height / layer.scale,
         );
       }
+    };
+    if (ground) blit(ground);
+    if (paintLayer) {
+      updatePaintLayer(paintLayer, rain.landed, trail.footprints);
+      blit(paintLayer);
     }
 
     if (destination && player.path.length > 0) {
@@ -377,6 +402,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));
     drawBunting(ctx, map, t, visible);
     drawFloaters(ctx, floaters);
+    drawPaintBalloons(ctx, rain.balloons);
 
     // The prompt over the booth in reach, at full resolution.
     if (inReach?.gameId) {
@@ -428,6 +454,8 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       options.onReach(reach);
     }
 
+    updatePaintTrail(trail, player, [groundPaint, rain.landed], dt);
+    if (!calm) updatePaintRain(rain, map, paints, dt, Math.random);
     updateFloaters(dt);
     updateCamera(dt);
     draw(time / 1000);

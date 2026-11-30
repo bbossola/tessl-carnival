@@ -104,24 +104,312 @@ export interface Splat {
   shape: number;
 }
 
+/** How many tiles of midway there are for every ground splat. */
+export const TILES_PER_SPLAT = 2;
+/** How many tiles of midway there are for every big paint puddle. */
+export const TILES_PER_PUDDLE = 60;
+/** How far across, in tiles, an ordinary splat and a puddle are. */
+export const SPLAT_ACROSS = { min: 0.4, max: 1.2 } as const;
+export const PUDDLE_ACROSS = { min: 2, max: 3 } as const;
+
+/** A splat of a random size inside the hedge, `across` tiles wide. */
+function randomSplat(
+  map: MidwayMap,
+  paints: number,
+  random: () => number,
+  across: { min: number; max: number },
+): Splat {
+  const size = (across.min + random() * (across.max - across.min)) / 2;
+  // Keep the whole splat inside the hedge, with a little room to spare.
+  const inside = size + 1.05;
+  return {
+    x: inside + random() * (map.width - 2 * inside),
+    y: inside + random() * (map.height - 2 * inside),
+    size,
+    paint: Math.floor(random() * paints),
+    shape: Math.floor(random() * 2 ** 31),
+  };
+}
+
 /**
  * Paint splats on the paths and the grass inside the hedge, in fixed places
- * from `seed`: the same map and seed always give the same splats.
+ * from `seed`: the same map and seed always give the same splats. There is
+ * about one for every two tiles, and they overlap freely. The big puddles come
+ * first, so the smaller splats land on top of them.
  */
 export function paintSplats(map: MidwayMap, paints: number, seed = 1): Splat[] {
   const random = seededRandom(seed);
-  const count = Math.round((map.width * map.height) / 9);
+  const area = map.width * map.height;
   const splats: Splat[] = [];
-  for (let i = 0; i < count; i++) {
-    splats.push({
-      x: 1.5 + random() * (map.width - 3),
-      y: 1.5 + random() * (map.height - 3),
-      size: 0.18 + random() * 0.22,
-      paint: Math.floor(random() * paints),
-      shape: Math.floor(random() * 2 ** 31),
+  const puddles = Math.max(3, Math.round(area / TILES_PER_PUDDLE));
+  for (let i = 0; i < puddles; i++) splats.push(randomSplat(map, paints, random, PUDDLE_ACROSS));
+  const count = Math.round(area / TILES_PER_SPLAT);
+  for (let i = 0; i < count; i++) splats.push(randomSplat(map, paints, random, SPLAT_ACROSS));
+  return splats;
+}
+
+export interface Streak {
+  /** Where the streak starts and ends, in tiles. */
+  from: Point;
+  to: Point;
+  /** How wide it is, in tiles. */
+  width: number;
+  paint: number;
+  /** A skid trail is two thin parallel lines, like a wheel or a shoe sliding through paint. */
+  skid: boolean;
+}
+
+/**
+ * Paint streaks and skid trails along the paths, in fixed places from `seed`.
+ * Each one runs along its path and stays on it.
+ */
+export function paintStreaks(map: MidwayMap, paints: number, seed = 2): Streak[] {
+  const random = seededRandom(seed);
+  const streaks: Streak[] = [];
+  for (const path of map.paths) {
+    const along = path.w >= path.h ? 'x' : 'y';
+    const length = along === 'x' ? path.w : path.h;
+    const count = Math.max(1, Math.round((path.w * path.h) / 5));
+    const inset = 0.25;
+    for (let i = 0; i < count; i++) {
+      const run = Math.min(length - 2 * inset, 1.2 + random() * 2.3);
+      const start = path[along] + inset + random() * (length - 2 * inset - run);
+      const across = along === 'x' ? 'y' : 'x';
+      const breadth = along === 'x' ? path.h : path.w;
+      const side = () => path[across] + inset + random() * (breadth - 2 * inset);
+      const a = side();
+      const b = Math.max(
+        path[across] + inset,
+        Math.min(path[across] + breadth - inset, a + (random() - 0.5) * 0.6),
+      );
+      const from = along === 'x' ? { x: start, y: a } : { x: a, y: start };
+      const to = along === 'x' ? { x: start + run, y: b } : { x: b, y: start + run };
+      const flip = random() < 0.5;
+      streaks.push({
+        from: flip ? to : from,
+        to: flip ? from : to,
+        width: 0.08 + random() * 0.14,
+        paint: Math.floor(random() * paints),
+        skid: random() < 0.35,
+      });
+    }
+  }
+  return streaks;
+}
+
+export interface PaintBucket extends Point {
+  /** The way the bucket's open end points, in radians in tile space. */
+  angle: number;
+  paint: number;
+  /** The puddle spilling out of its open end. */
+  puddle: Splat;
+}
+
+/**
+ * A few tipped-over paint buckets on open tiles inside the hedge, each with a
+ * puddle spilling out of it, in fixed places from `seed`. No two share a tile.
+ */
+export function paintBuckets(map: MidwayMap, paints: number, seed = 3): PaintBucket[] {
+  const random = seededRandom(seed);
+  const count = Math.max(3, Math.round((map.width * map.height) / 100));
+  const buckets: PaintBucket[] = [];
+  const taken = new Set<number>();
+  for (let tries = 0; buckets.length < count && tries < count * 50; tries++) {
+    const tx = 2 + Math.floor(random() * (map.width - 4));
+    const ty = 2 + Math.floor(random() * (map.height - 4));
+    const angle = random() * Math.PI * 2;
+    const paint = Math.floor(random() * paints);
+    const size = 0.4 + random() * 0.25;
+    const shape = Math.floor(random() * 2 ** 31);
+    if (isBlocked(map, tx, ty) || taken.has(ty * map.width + tx)) continue;
+    const x = tx + 0.5;
+    const y = ty + 0.5;
+    const reach = 0.25 + size;
+    taken.add(ty * map.width + tx);
+    buckets.push({
+      x,
+      y,
+      angle,
+      paint,
+      puddle: {
+        x: x + Math.cos(angle) * reach,
+        y: y + Math.sin(angle) * reach,
+        size,
+        paint,
+        shape,
+      },
     });
   }
-  return splats;
+  return buckets;
+}
+
+/** The paint at a spot, if any: the newest splat covering it, looking through every list. */
+export function paintUnder(lists: readonly (readonly Splat[])[], at: Point): number | undefined {
+  for (let l = lists.length - 1; l >= 0; l--) {
+    const splats = lists[l];
+    for (let i = splats.length - 1; i >= 0; i--) {
+      const s = splats[i];
+      if (Math.hypot(at.x - s.x, at.y - s.y) <= s.size) return s.paint;
+    }
+  }
+  return undefined;
+}
+
+/** The most footprints on the ground at once; the oldest go first. */
+export const FOOTPRINT_CAP = 60;
+/** How long a footprint lasts, in seconds. It fades out over the second half. */
+export const FOOTPRINT_LIFE = 4;
+/** How far apart footprints are, in tiles. */
+export const FOOTPRINT_STEP = 0.35;
+/** How many painted footprints a walk through paint leaves after the paint. */
+export const PAINTED_STEPS = 10;
+/** How many steps a footprint fades out in, so it only needs redrawing a few times. */
+export const FOOTPRINT_FADE_STEPS = 4;
+
+export interface Footprint extends Point {
+  /** Which way the walker was heading, in tile space. */
+  dx: number;
+  dy: number;
+  paint: number;
+  /** Seconds since it was left. */
+  age: number;
+}
+
+export interface PaintTrail {
+  /** Oldest first. */
+  footprints: Footprint[];
+  /** The paint on the walker's shoes, and how many more steps it lasts. */
+  paint: number;
+  steps: number;
+  /** Distance walked since the last step. */
+  walked: number;
+  left: boolean;
+  last: Point;
+}
+
+export function createPaintTrail(at: Point): PaintTrail {
+  return { footprints: [], paint: 0, steps: 0, walked: 0, left: false, last: { ...at } };
+}
+
+/** A footprint's opacity for its age: solid, then fading out in a few steps. */
+export function footprintOpacity(age: number): number {
+  const half = FOOTPRINT_LIFE / 2;
+  if (age <= half) return 1;
+  if (age >= FOOTPRINT_LIFE) return 0;
+  return Math.ceil(((FOOTPRINT_LIFE - age) / half) * FOOTPRINT_FADE_STEPS) / FOOTPRINT_FADE_STEPS;
+}
+
+/**
+ * Ages a walker's footprints, and leaves new ones while there is paint on its
+ * shoes. Walking through any splat in `splats` picks up its paint.
+ */
+export function updatePaintTrail(
+  trail: PaintTrail,
+  walker: Point,
+  splats: readonly (readonly Splat[])[],
+  dt: number,
+) {
+  for (const f of trail.footprints) f.age += dt;
+  const alive = trail.footprints.filter((f) => f.age < FOOTPRINT_LIFE);
+  if (alive.length !== trail.footprints.length) trail.footprints = alive;
+
+  const dx = walker.x - trail.last.x;
+  const dy = walker.y - trail.last.y;
+  const moved = Math.hypot(dx, dy);
+  trail.last = { x: walker.x, y: walker.y };
+  if (moved === 0) return;
+  const under = paintUnder(splats, walker);
+  if (under !== undefined) {
+    trail.paint = under;
+    trail.steps = PAINTED_STEPS;
+  }
+  trail.walked += moved;
+  if (trail.walked < FOOTPRINT_STEP) return;
+  trail.walked %= FOOTPRINT_STEP;
+  if (trail.steps <= 0) return;
+  trail.steps--;
+  trail.left = !trail.left;
+  // Left and right feet sit a little either side of the line walked.
+  const side = (trail.left ? -0.07 : 0.07) / moved;
+  trail.footprints.push({
+    x: walker.x - dy * side,
+    y: walker.y + dx * side,
+    dx: dx / moved,
+    dy: dy / moved,
+    paint: trail.paint,
+    age: 0,
+  });
+  if (trail.footprints.length > FOOTPRINT_CAP) trail.footprints.splice(0, 1);
+}
+
+/** The most splats paint balloons leave on the ground at once; the oldest go first. */
+export const BALLOON_SPLAT_CAP = 40;
+/** Seconds between paint balloons: at least the first, plus up to the second. */
+export const BALLOON_EVERY = [3, 3] as const;
+/** Seconds a balloon hangs in the sky before it bursts, then for its paint to fall. */
+export const BALLOON_HANG = 0.6;
+export const BALLOON_FALL = 0.5;
+/** Seconds the splash lasts once the paint lands. */
+export const BALLOON_SPLASH = 0.4;
+
+export interface PaintBalloon {
+  /** The splat it leaves where it lands. */
+  splat: Splat;
+  /** Seconds since it appeared. */
+  age: number;
+}
+
+export interface PaintRain {
+  /** Balloons in the sky, their paint falling, or splashing. */
+  balloons: PaintBalloon[];
+  /** The splats they left, oldest first, at most BALLOON_SPLAT_CAP. */
+  landed: Splat[];
+  /** Seconds until the next balloon. */
+  next: number;
+}
+
+export function createPaintRain(random: () => number): PaintRain {
+  return { balloons: [], landed: [], next: BALLOON_EVERY[0] + random() * BALLOON_EVERY[1] };
+}
+
+/** Adds a splat to a capped list, dropping the oldest first. Returns any it dropped. */
+export function addSplat(splats: Splat[], splat: Splat, cap = BALLOON_SPLAT_CAP): Splat[] {
+  splats.push(splat);
+  return splats.length > cap ? splats.splice(0, splats.length - cap) : [];
+}
+
+/** Where a paint balloon lands: a splat inside the hedge, on an open tile where possible. */
+export function balloonSplat(map: MidwayMap, paints: number, random: () => number): Splat {
+  let splat = randomSplat(map, paints, random, SPLAT_ACROSS);
+  for (let i = 0; i < 20 && isBlocked(map, Math.floor(splat.x), Math.floor(splat.y)); i++) {
+    splat = randomSplat(map, paints, random, SPLAT_ACROSS);
+  }
+  return splat;
+}
+
+/**
+ * Every few seconds a paint balloon appears high over the midway, bursts, and
+ * its paint falls and lands as a new splat.
+ */
+export function updatePaintRain(
+  rain: PaintRain,
+  map: MidwayMap,
+  paints: number,
+  dt: number,
+  random: () => number,
+) {
+  rain.next -= dt;
+  if (rain.next <= 0) {
+    rain.next = BALLOON_EVERY[0] + random() * BALLOON_EVERY[1];
+    rain.balloons.push({ splat: balloonSplat(map, paints, random), age: 0 });
+  }
+  const lands = BALLOON_HANG + BALLOON_FALL;
+  for (const balloon of rain.balloons) {
+    const before = balloon.age;
+    balloon.age += dt;
+    if (before < lands && balloon.age >= lands) addSplat(rain.landed, balloon.splat);
+  }
+  rain.balloons = rain.balloons.filter((b) => b.age < lands + BALLOON_SPLASH);
 }
 
 /**
