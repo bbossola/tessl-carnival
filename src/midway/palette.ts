@@ -53,6 +53,7 @@ export const palette = {
   hairs: ['#3b2219', '#1b1035', '#a55728', '#e6c35c', '#6b4429'],
   shirts: [colors.water, '#7bd389', '#b48ee0', colors.danger, '#2b8ccc', colors.stripeB],
   pants: ['#2d3a6b', '#3b2a4f', '#5a4a3a'],
-  bunting: [colors.stripeA, colors.accent, '#2b8ccc', colors.stripeB],
-  balloons: [colors.stripeA, colors.accent, '#2b8ccc', colors.water, '#f59ac0'],
+  bunting: [colors.stripeA, colors.accent, '#2b8ccc', colors.stripeB, ...theme.paints],
+  balloons: [colors.stripeA, colors.accent, '#2b8ccc', colors.water, '#f59ac0', ...theme.paints],
+  paints: theme.paints,
 } as const;

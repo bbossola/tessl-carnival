@@ -107,6 +107,48 @@ body[data-view='midway'] main {
   background: color-mix(in srgb, var(--color-background) 88%, transparent);
 }
 
+/* Paint splats on the corners of the list of booths and the booth card. */
+.midway-guide::before,
+.midway-guide::after,
+.booth-card::before,
+.booth-card::after {
+  content: '';
+  position: absolute;
+  width: 48px;
+  height: 40px;
+  pointer-events: none;
+}
+
+.midway-guide::before,
+.booth-card::before {
+  top: -14px;
+  right: -14px;
+  background:
+    radial-gradient(circle at 55% 45%, var(--color-paintPink) 0 11px, transparent 12px),
+    radial-gradient(circle at 20% 30%, var(--color-paintPink) 0 5px, transparent 6px),
+    radial-gradient(circle at 80% 80%, var(--color-paintPink) 0 6px, transparent 7px),
+    radial-gradient(circle at 30% 75%, var(--color-paintBlue) 0 4px, transparent 5px),
+    radial-gradient(circle at 92% 18%, var(--color-paintOrange) 0 3px, transparent 4px),
+    radial-gradient(circle at 6% 60%, var(--color-paintPink) 0 2px, transparent 3px);
+}
+
+.midway-guide::after,
+.booth-card::after {
+  bottom: -12px;
+  left: -12px;
+  background:
+    radial-gradient(circle at 40% 55%, var(--color-paintGreen) 0 10px, transparent 11px),
+    radial-gradient(circle at 75% 35%, var(--color-paintGreen) 0 5px, transparent 6px),
+    radial-gradient(circle at 15% 25%, var(--color-paintOrange) 0 4px, transparent 5px),
+    radial-gradient(circle at 70% 85%, var(--color-paintBlue) 0 3px, transparent 4px),
+    radial-gradient(circle at 95% 60%, var(--color-paintGreen) 0 2px, transparent 3px);
+}
+
+.booth-card.closed::before,
+.booth-card.closed::after {
+  opacity: 0.5;
+}
+
 .midway-help {
   bottom: 16px;
   left: 16px;
